@@ -6,6 +6,36 @@ export interface GridMap {
   start: CellId
   goal: CellId
   walls: ReadonlySet<CellId>
+  terrain?: ReadonlyMap<CellId, number>
+}
+
+export const TERRAIN_COSTS = [2, 3, 5, 10] as const
+
+export function weightedGrid(): GridMap {
+  const map = emptyGrid(20, 32)
+  const terrain = new Map<CellId, number>()
+  for (let row = 8; row <= 12; row++) {
+    for (let col = 11; col <= 21; col++) terrain.set(row * map.cols + col, row === 10 ? 10 : 3)
+  }
+  return { ...map, terrain }
+}
+
+export function paintCells(map: GridMap, cells: CellId[], brush: 'wall' | 'erase' | number): GridMap {
+  const changed = cells.filter(cell => {
+    if (cell < 0 || cell >= map.rows * map.cols || cell === map.start || cell === map.goal) return false
+    if (brush === 'wall') return !map.walls.has(cell)
+    return map.walls.has(cell) || map.terrain?.get(cell) !== (brush === 'erase' ? undefined : brush)
+  })
+  if (!changed.length) return map
+  const walls = new Set(map.walls)
+  const terrain = new Map(map.terrain)
+  for (const cell of changed) {
+    if (brush === 'wall') walls.add(cell)
+    else walls.delete(cell)
+    if (typeof brush === 'number') terrain.set(cell, brush)
+    else terrain.delete(cell)
+  }
+  return { ...map, walls, terrain }
 }
 
 export const GRID_LIMITS = {
@@ -62,7 +92,13 @@ export function resizeGrid(map: GridMap, rows: number, cols: number): GridMap {
   }
   walls.delete(start)
   walls.delete(goal)
-  return { rows, cols, start, goal, walls }
+  const terrain = new Map<CellId, number>()
+  for (const [cell, cost] of map.terrain ?? []) {
+    const row = rowOf(cell, map.cols)
+    const col = colOf(cell, map.cols)
+    if (row < rows && col < cols) terrain.set(row * cols + col, cost)
+  }
+  return { rows, cols, start, goal, walls, ...(terrain.size ? { terrain } : {}) }
 }
 
 export function randomizeWalls(map: GridMap, random = Math.random): GridMap {
@@ -70,7 +106,7 @@ export function randomizeWalls(map: GridMap, random = Math.random): GridMap {
   for (let cell = 0; cell < map.rows * map.cols; cell++) {
     if (cell !== map.start && cell !== map.goal && random() < 0.27) walls.add(cell)
   }
-  return { ...map, walls }
+  return { ...map, walls, terrain: undefined }
 }
 
 export function generateMaze(map: GridMap, random = Math.random): GridMap {
@@ -118,7 +154,7 @@ export function generateMaze(map: GridMap, random = Math.random): GridMap {
 
   connect(map.start)
   connect(map.goal)
-  return { ...map, walls }
+  return { ...map, walls, terrain: undefined }
 }
 
 export function brushLine(from: CellId, to: CellId, cols: number): CellId[] {

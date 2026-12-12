@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { useText } from '../locale'
 
 export function Dialog({ title, children, onClose, wide = false }: {
   title: string
@@ -9,8 +10,11 @@ export function Dialog({ title, children, onClose, wide = false }: {
   wide?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const t = useText()
   useEffect(() => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal()
+    const element = dialog.current!
+    element.showModal()
+    return () => element.close()
   }, [])
 
   return (
@@ -29,7 +33,7 @@ export function Dialog({ title, children, onClose, wide = false }: {
       <div className="dialog-inner">
         <div className="dialog-header">
           <h2 id="dialog-title">{title}</h2>
-          <button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}>
+          <button type="button" className="icon" aria-label={t('关闭|Close')} onClick={onClose}>
             <X size={19} />
           </button>
         </div>

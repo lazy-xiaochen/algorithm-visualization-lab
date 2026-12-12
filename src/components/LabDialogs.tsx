@@ -1,125 +1,93 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { Check, Minus } from 'lucide-react'
-import { ALGORITHM_INFO } from '../algorithms'
-import { GRID_LIMITS } from '../core/grid'
-import type { GridMap } from '../core/grid'
-import type { compareAlgorithms } from '../core/search'
+import { useEffect, useRef, useState } from 'react'
+import { Copy, Download, FileUp, Save } from 'lucide-react'
+import { GRID_LIMITS, resizeGrid } from '../core/grid'
+import { downloadJson, parseExperiment, serialize, shareFragment } from '../core/experiment'
+import { usePlatform } from '../learning'
+import { useText } from '../locale'
 import { Dialog } from './Dialog'
+import type { Experiment } from '../core/experiment'
 
-export const formatTime = (milliseconds: number) => `${milliseconds.toFixed(3)} ms`
+export type Modal = 'size' | 'save' | 'share' | 'import' | 'help'
 
-export function CompareDialog({ results, map, onClose }: {
-  results: ReturnType<typeof compareAlgorithms>
-  map: GridMap
-  onClose: () => void
+export function LabDialog({ mode, active, close, load }: {
+  mode: Modal
+  active: Experiment
+  close: () => void
+  load: (next: Experiment) => void
 }) {
-  return (
-    <Dialog title="Compare algorithms" wide onClose={onClose}>
-      <p className="dialog-description">
-        All four searches used this {map.rows} × {map.cols} grid with {map.walls.size} walls and the same endpoints.
-      </p>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="Algorithm comparison results">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Algorithm</th>
-              <th scope="col">Outcome</th>
-              <th scope="col">Steps</th>
-              <th scope="col">Explored</th>
-              <th scope="col">Compute time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {results.map((result) => (
-              <tr key={result.algorithm}>
-                <th scope="row">{ALGORITHM_INFO[result.algorithm].short}</th>
-                <td>
-                  <span className={`outcome ${result.found ? 'outcome-found' : 'outcome-missing'}`}>
-                    {result.found ? <Check size={13} /> : <Minus size={13} />}
-                    {result.found ? 'Found' : 'No path'}
-                  </span>
-                </td>
-                <td>{result.distance ?? '—'}</td>
-                <td>{result.visited.length}</td>
-                <td>{formatTime(result.elapsedMs)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="table-note">Compute time covers the search itself and can vary between runs.</p>
-    </Dialog>
-  )
-}
-
-export function SizeDialog({ map, onResize, onClose }: {
-  map: GridMap
-  onResize: (rows: number, cols: number) => void
-  onClose: () => void
-}) {
+  const t = useText()
+  const { learning, setLearning, message } = usePlatform()
+  const { map } = active
   const [rows, setRows] = useState(String(map.rows))
   const [cols, setCols] = useState(String(map.cols))
-
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const rowsValue = Number(rows)
-    const colsValue = Number(cols)
-    if (!Number.isInteger(rowsValue) || !Number.isInteger(colsValue)
-      || rowsValue < GRID_LIMITS.rows.min || rowsValue > GRID_LIMITS.rows.max
-      || colsValue < GRID_LIMITS.cols.min || colsValue > GRID_LIMITS.cols.max) return
-    onResize(rowsValue, colsValue)
-    onClose()
-  }
-
-  return (
-    <Dialog title="Grid size" onClose={onClose}>
-      <p className="dialog-description">Walls inside the new bounds are kept. Endpoints are moved inside the grid if needed.</p>
-      <form onSubmit={apply}>
-        <div className="dimensions">
-          <label>
-            Rows
-            <input required type="number" min={GRID_LIMITS.rows.min} max={GRID_LIMITS.rows.max}
-              value={rows} onChange={(event) => setRows(event.target.value)} />
-            <small>{GRID_LIMITS.rows.min}–{GRID_LIMITS.rows.max} rows</small>
-          </label>
-          <label>
-            Columns
-            <input required type="number" min={GRID_LIMITS.cols.min} max={GRID_LIMITS.cols.max}
-              value={cols} onChange={(event) => setCols(event.target.value)} />
-            <small>{GRID_LIMITS.cols.min}–{GRID_LIMITS.cols.max} columns</small>
-          </label>
-        </div>
-        <div className="dialog-actions">
-          <button type="button" className="button button-outline" onClick={onClose}>Cancel</button>
-          <button type="submit" className="button button-primary">Apply size</button>
-        </div>
-      </form>
-    </Dialog>
-  )
-}
-
-export function HelpDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <Dialog title="How to use" onClose={onClose}>
-      <dl className="help-list">
-        <div>
-          <dt>Edit the map</dt>
-          <dd>Click or drag with Draw or Erase selected. Drag the start and goal markers onto open cells.</dd>
-        </div>
-        <div>
-          <dt>Watch the search</dt>
-          <dd>Choose an algorithm, then start the search or use Step to explore one cell at a time. Each move costs 1 and follows a horizontal or vertical edge.</dd>
-        </div>
-        <div>
-          <dt>Compare results</dt>
-          <dd>Run all four algorithms on the current map and compare the route length, cells explored, and computation time.</dd>
-        </div>
-        <div>
-          <dt>Use the keyboard</dt>
-          <dd>Tab to the grid. Use arrow keys to move, Space to draw or erase, and S or G to place either endpoint.</dd>
-        </div>
-      </dl>
-    </Dialog>
-  )
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const request = useRef(0)
+  useEffect(() => () => { request.current++ }, [])
+  const titles = { size: '网格尺寸|Grid size', save: '保存实验|Save experiment', share: '分享与导出|Share and export',
+    import: '导入实验|Import experiment', help: '实验室指南|Lab guide' }
+  const link = mode === 'share' ? location.origin + location.pathname + shareFragment(active) : ''
+  return <Dialog title={t(titles[mode])} onClose={close}>
+    {mode === 'size' && <form onSubmit={e => {
+      e.preventDefault()
+      load({ ...active, map:resizeGrid(map, +rows, +cols) })
+    }}>
+      <p>{t('保留新边界内的地形与障碍，自动调整超出范围的端点。|Terrain inside the new bounds is retained. Endpoints are clamped to the grid.')}</p>
+      <div className="dimensions">
+        <label>{t('行数|Rows')} (20–36)<input type="number" required {...GRID_LIMITS.rows} value={rows} onChange={e => setRows(e.target.value)}/></label>
+        <label>{t('列数|Columns')} (30–60)<input type="number" required {...GRID_LIMITS.cols} value={cols} onChange={e => setCols(e.target.value)}/></label>
+      </div>
+      <button className="primary">{t('应用尺寸|Apply size')}</button>
+    </form>}
+    {mode === 'save' && <form onSubmit={e => {
+      e.preventDefault()
+      if (!name.trim()) return
+      const saved = { name:name.trim(), time:Date.now(), data:serialize(active) }
+      setLearning({ ...learning, saved:[saved, ...learning.saved] })
+      message(t('已添加到学习中心的实验记录。|Added to saved experiments.'))
+      close()
+    }}>
+      <label>{t('实验名称|Experiment name')}<input required autoFocus maxLength={60} value={name} onChange={e => setName(e.target.value)}
+        placeholder={t('例如，山地绕行|For example, Mountain detour')} /></label>
+      <p>{t('将当前地图和搜索设置保存在此浏览器，可在学习中心重新载入。|Save this map and search settings in this browser. Reopen them in My learning.')}</p>
+      <button className="primary" disabled={!name.trim()}><Save/>{t('保存到本机|Save locally')}</button>
+    </form>}
+    {mode === 'share' && <>
+      <p>{t('链接和 JSON 文件仅包含地图与搜索设置。请用已部署站点生成供其他设备访问的链接。|Links and JSON contain only map and search settings. Use a deployed site to share across devices.')}</p>
+      <input aria-label={t('实验链接|Experiment URL')} readOnly value={link} onFocus={e => e.target.select()}/>
+      <div className="row wrap">
+        <button className="primary" onClick={async () => {
+          try { await navigator.clipboard.writeText(link); setCopied(true); setError('') }
+          catch { setError(t('请选中上方链接手动复制。|Select the URL above and copy it manually.')) }
+        }}><Copy/>{t(copied ? '已复制|Copied' : '复制链接|Copy link')}</button>
+        <button className="outline" onClick={() => downloadJson('experiment.json', serialize(active))}><Download/>{t('导出 JSON|Export JSON')}</button>
+      </div>
+    </>}
+    {mode === 'import' && <>
+      <p>{t('选择导出的实验 JSON 文件。验证成功后会替换当前工作地图。|Choose an experiment JSON file. A valid file replaces the working map.')}</p>
+      <label className="upload"><FileUp/>{t('选择文件|Choose file')}<input type="file" accept=".json,application/json" onChange={async e => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        e.target.value = ''
+        const id = ++request.current
+        try {
+          if (file.size > 16384) throw Error('Too large')
+          const content = await file.text()
+          if (request.current === id) load(parseExperiment(JSON.parse(content)))
+        } catch {
+          if (request.current === id) setError(t('实验文件无效，请检查文件格式、版本和地图数据。|Invalid experiment. Check format, version and map data.'))
+        }
+      }}/></label>
+    </>}
+    {mode === 'help' && <div className="help">
+      <h3>{t('编辑地图|Edit the map')}</h3>
+      <p>{t('选择笔刷后点击或拖动，拖动标记移动起点和终点。聚焦网格后用方向键移动，空格绘制，S / G 设置端点。|Choose a brush and drag. Move either marker to relocate it. Focus the grid and use arrow keys, Space to paint and S / G to move endpoints.')}</p>
+      <h3>{t('调试执行|Debug a run')}</h3>
+      <p>{t('在控件外按空格播放或暂停，左右方向键逐步回放。代码行可设置断点，历史记录可跳转。每次展开节点对应多个教学步骤。|Outside controls, Space toggles playback, Left and Right step through operations. Click code rows for breakpoints or history to seek. A node expansion spans several steps.')}</p>
+      <h3>{t('理解代价|Understand cost')}</h3>
+      <p>{t('只允许上、右、下、左移动。普通格代价为 1，带数字的地形按进入时的数字计费。DFS 反向压栈以优先向上。A* 先比较 f，再比较 h，最后按入队顺序。坐标按行、列，从 1 开始。|Move up, right, down, left. Entering a plain tile costs 1. Numbered tiles charge their printed cost. DFS pushes in reverse order. A* breaks ties by h and insertion order. Coordinates are 1-based (row, column).')}</p>
+    </div>}
+    {error && <p role="alert">{error}</p>}
+  </Dialog>
 }

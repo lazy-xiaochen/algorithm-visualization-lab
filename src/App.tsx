@@ -1,239 +1,164 @@
-import { useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
-import {
-  BarChart3, CircleHelp, Eraser, Flag, Grid3X3, MousePointer2, Navigation, Pause, Pencil,
-  Play, RotateCcw, Route, Shuffle, SkipForward, Trash2, Workflow,
-} from 'lucide-react'
-import { ALGORITHM_INFO } from './algorithms'
-import { Board } from './components/Board'
-import type { Brush, Endpoint } from './components/Board'
-import { CompareDialog, HelpDialog, SizeDialog, formatTime } from './components/LabDialogs'
-import { emptyGrid, exampleGrid, generateMaze, randomizeWalls, resizeGrid } from './core/grid'
-import type { CellId, GridMap } from './core/grid'
-import { ALGORITHMS, compareAlgorithms } from './core/search'
-import type { Algorithm } from './core/search'
-import { useSearchPlayback } from './useSearchPlayback'
+import { useCallback, useEffect, useState } from 'react'
+import { BarChart3, BookOpen, ClipboardCheck, FlaskConical, House, Languages, Menu, Moon, NotebookTabs, Sun, X } from 'lucide-react'
+import { courses, groupIds, groups, isGridTopic, topics } from './algorithms'
+import type { Topic } from './algorithms'
+import { Mark } from './components/Art'
+import { Catalog, Home, Lesson } from './components/Courses'
+import { GridLab } from './components/GridLab'
+import { Demo } from './components/Demo'
+import { Compare } from './components/Compare'
+import { Practice } from './components/Practice'
+import { Library } from './components/Library'
+import { challenges } from './core/challenges'
+import { fromFragment } from './core/experiment'
+import { Platform, useLocalLearning, usePlatform } from './learning'
+import { LocaleContext, translate, useText } from './locale'
 
-const phaseLabels = {
-  idle: 'Ready',
-  running: 'Searching',
-  paused: 'Paused',
-  success: 'Path found',
-  failure: 'No path found',
-}
-
-const playbackLabels = {
-  idle: 'Start search',
-  running: 'Pause',
-  paused: 'Resume',
-  success: 'Run again',
-  failure: 'Run again',
-}
-
-const legend = [
-  { label: 'Start', type: 'start', Icon: Navigation },
-  { label: 'Goal', type: 'goal', Icon: Flag },
-  { label: 'Wall', type: 'wall' },
-  { label: 'Exploring', type: 'current' },
-  { label: 'Visited', type: 'visited' },
-  { label: 'Path', type: 'path' },
+const links = [
+  ['home','首页|Home',House], ['courses','算法课程|Courses',BookOpen], ['lab','实验室|Lab',FlaskConical],
+  ['compare','算法对比|Compare',BarChart3], ['practice','练习中心|Practice',ClipboardCheck], ['me','学习中心|My learning',NotebookTabs],
 ] as const
 
-export function App() {
-  const [map, setMap] = useState(exampleGrid)
-  const activeMap = useRef(map)
-  const [brush, setBrush] = useState<Brush>('wall')
-  const [algorithm, setAlgorithm] = useState<Algorithm>('astar')
-  const [speed, setSpeed] = useState(32)
-  const [dialog, setDialog] = useState<'size' | 'help' | null>(null)
-  const [comparison, setComparison] = useState<{
-    map: GridMap
-    results: ReturnType<typeof compareAlgorithms>
-  } | null>(null)
-  const playback = useSearchPlayback(speed)
-  const { frame } = playback
-  const PlaybackIcon = frame.phase === 'running' ? Pause : Play
+function Header({ section }: { section: string }) {
+  const { learning, setLearning } = usePlatform()
+  const [open, setOpen] = useState(false)
+  const { locale, dark } = learning
+  const t = useText()
+  return <header className="header">
+    <div className="header-inner">
+      <a href="#home" className="brand" aria-label="Algorithm Visualization Lab" onClick={() => setOpen(false)}><Mark/>AlgoLab</a>
+      <nav className={open ? 'open' : ''} aria-label={t('主导航|Main navigation')}>
+        {links.map(([id,label,Icon]) => <a key={id} href={'#'+id} aria-current={section === id ? 'page' : undefined} onClick={() => setOpen(false)}>
+          <Icon/>{t(label)}
+        </a>)}
+      </nav>
+      <div className="row header-tools">
+        <button onClick={() => setLearning({ ...learning, locale:locale === 'zh' ? 'en' : 'zh' })} aria-label={t('切换到英文|Switch to Chinese')}>
+          <Languages/>{t('EN|中文')}
+        </button>
+        <button className="icon" title={t('切换主题|Switch theme')} aria-label={t('切换主题|Switch theme')}
+          onClick={() => setLearning({ ...learning, dark:!dark })}>{dark ? <Sun/> : <Moon/>}</button>
+        <button className="icon mobile-menu" aria-expanded={open} aria-label={t('导航菜单|Menu')} onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
+      </div>
+    </div>
+  </header>
+}
 
-  function updateMap(nextMap: GridMap) {
-    activeMap.current = nextMap
-    setMap(nextMap)
-    playback.clear()
-  }
+function Lab({ topic, challenge }: { topic:Topic; challenge?:number }) {
+  const { navigate } = usePlatform()
+  const t = useText()
+  return <>
+    <div className="page-heading lab-title">
+      <div><h1>{t(challenge === undefined ? '可视化实验室|Visualization lab' : '地图挑战|Map challenge')}</h1></div>
+      <div className="row wrap">
+        {challenge === undefined && <select aria-label={t('切换实验|Change experiment')} value={topic} onChange={e => navigate('lab/'+e.target.value)}>
+          {groupIds.map(group => <optgroup label={t(groups[group])} key={group}>
+            {topics.filter(id => courses[id].group === group).map(id => <option key={id} value={id}>{t(courses[id].name)}</option>)}
+          </optgroup>)}
+        </select>}
+        {challenge !== undefined && <a href="#practice/challenge">{t('全部挑战|All challenges')}</a>}
+        <a className="button outline" href={'#course/'+topic}><BookOpen/>{t('学习原理|Lesson')}</a>
+      </div>
+    </div>
+    {isGridTopic(topic) ? <GridLab topic={topic} challenge={challenge}/> : <Demo topic={topic}/>}
+  </>
+}
 
-  function paint(cells: CellId[], mode: Brush) {
-    const current = activeMap.current
-    const draw = mode === 'wall'
-    const changed = cells.filter((cell) =>
-      cell !== current.start && cell !== current.goal && current.walls.has(cell) !== draw)
-    if (!changed.length) return
-    const walls = new Set(current.walls)
-    for (const cell of changed) {
-      if (draw) walls.add(cell)
-      else walls.delete(cell)
+const navigate = (route: string) => { location.hash = route }
+
+function OfflineStatus() {
+  const t = useText()
+  const [status, setStatus] = useState('pending')
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) {
+      setStatus('unavailable')
+      return
     }
-    updateMap({ ...current, walls })
+    let mounted = true
+    const timeout = setTimeout(() => setStatus('unavailable'), 30000)
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => { if (mounted) setStatus('ready') })
+      .catch(() => { if (mounted) setStatus('unavailable') })
+      .finally(() => clearTimeout(timeout))
+    return () => {
+      mounted = false
+      clearTimeout(timeout)
+    }
+  }, [])
+  return <span>{t(status === 'ready' ? '已缓存，可离线学习|Ready for offline study'
+    : status === 'pending' ? '正在缓存课程…|Caching lessons…' : '离线缓存不可用|Offline cache unavailable')}</span>
+}
+
+export function App() {
+  const state = useLocalLearning()
+  const { learning, setLearning, experiment, setExperiment, storageError } = state
+  const [route, setRoute] = useState(() => location.hash.slice(1) || 'home')
+  const [notice, message] = useState('')
+  const t = useCallback((phrase: string) => translate(learning.locale, phrase), [learning.locale])
+  useEffect(() => {
+    function onRoute() {
+      setRoute(location.hash.slice(1) || 'home')
+      window.scrollTo(0,0)
+    }
+    window.addEventListener('hashchange', onRoute)
+    return () => window.removeEventListener('hashchange', onRoute)
+  }, [])
+  useEffect(() => {
+    document.documentElement.lang = learning.locale === 'zh' ? 'zh-CN' : 'en'
+    document.documentElement.dataset.theme = learning.dark ? 'dark' : 'light'
+  }, [learning.locale, learning.dark])
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => message(''), 3500)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  const [page, param, value, retry] = route.split('/')
+  const topic = topics.find(x => x === param) ?? experiment.algorithm
+  const challenge = page === 'challenge' ? Number(param) : undefined
+  useEffect(() => {
+    if (page === 'share') {
+      let destination = 'home'
+      try {
+        const next = fromFragment('#'+route)
+        setExperiment(next)
+        destination = 'lab/'+next.algorithm
+        message(t('已载入分享的实验。|Shared experiment loaded.'))
+      } catch { message(t('分享链接无效。|Invalid experiment link.')) }
+      history.replaceState(null,'','#'+destination)
+      setRoute(destination)
+      return
+    }
+    if (page !== 'course' && page !== 'lab') return
+    if (page === 'course') setLearning(prev => ({
+      ...prev, recent:[topic, ...prev.recent.filter(id => id !== topic)],
+    }))
+    if (isGridTopic(topic)) setExperiment(prev => prev.algorithm === topic ? prev : { ...prev, algorithm:topic })
+  }, [page, route, topic, setLearning, setExperiment, t])
+
+  const section = page === 'course' ? 'courses' : page === 'challenge' ? 'practice' : page
+  function content() {
+    switch (page) {
+      case 'courses': return <Catalog filter={param}/>
+      case 'course': return <Lesson key={topic} topic={topic}/>
+      case 'lab': return <Lab key={topic} topic={topic}/>
+      case 'compare': return <Compare challenge={challenges[Number(param)] ? param : undefined}/>
+      case 'practice': return <Practice mode={param} value={value} retry={retry}/>
+      case 'challenge': return challenge !== undefined && challenges[challenge]
+        ? <Lab key={route+experiment.algorithm} topic={experiment.algorithm} challenge={challenge}/> : <Practice mode="challenge"/>
+      case 'me': return <Library section={param}/>
+      default: return <Home/>
+    }
   }
-
-  function move(endpoint: Endpoint, cell: CellId) {
-    const current = activeMap.current
-    if (cell === current.start || cell === current.goal || current.walls.has(cell)) return
-    updateMap({ ...current, [endpoint]: cell })
-  }
-
-  const closeDialog = () => setDialog(null)
-
-  return (
-    <>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <span className="brand-mark"><Route size={22} strokeWidth={2.2} /></span>
-            <span>Algorithm Visualization Lab</span>
-          </div>
-          <button className="button help-button" type="button" onClick={() => setDialog('help')}>
-            <CircleHelp size={17} /> <span>How to use</span>
-          </button>
-        </div>
-      </header>
-
-      <main className="main">
-        <div className="intro">
-          <div>
-            <h1>Pathfinding playground</h1>
-            <p>Build a map, watch it being searched, and compare four classic algorithms.</p>
-          </div>
-          <button
-            type="button"
-            className="button button-compare"
-            onClick={() => setComparison({ map, results: compareAlgorithms(map) })}
-          >
-            <BarChart3 size={19} /> Compare algorithms
-          </button>
-        </div>
-
-        <div className="workspace">
-          <section className="card map-card" aria-labelledby="map-title">
-            <div className="map-header">
-              <div className="map-title">
-                <h2 id="map-title">Grid map</h2>
-                <span className="size-chip">{map.rows} × {map.cols}</span>
-              </div>
-              <div className="map-actions" aria-label="Map actions">
-                <button type="button" className="button button-outline" onClick={() => updateMap(randomizeWalls(map))}>
-                  <Shuffle size={15} /> Random walls
-                </button>
-                <button type="button" className="button button-outline" onClick={() => updateMap(generateMaze(map))}>
-                  <Workflow size={15} /> Maze
-                </button>
-                <button type="button" className="button button-outline" onClick={() => updateMap(emptyGrid(map.rows, map.cols))}>
-                  <RotateCcw size={15} /> Reset map
-                </button>
-              </div>
-            </div>
-
-            <div className="map-body">
-              <div className="edit-toolbar">
-                <div className="brush-group" role="group" aria-label="Wall editing tool">
-                  <button type="button" aria-pressed={brush === 'wall'} onClick={() => setBrush('wall')}>
-                    <Pencil size={14} /> Draw
-                  </button>
-                  <button type="button" aria-pressed={brush === 'erase'} onClick={() => setBrush('erase')}>
-                    <Eraser size={15} /> Erase
-                  </button>
-                </div>
-                <button type="button" className="button size-button" onClick={() => setDialog('size')}>
-                  <Grid3X3 size={15} /> Grid size
-                </button>
-              </div>
-              <div className="board-shell">
-                <Board map={map} brush={brush} visited={frame.visited} path={frame.path}
-                  current={frame.current} onPaint={paint} onMove={move} />
-              </div>
-              <ul className="legend" aria-label="Grid legend">
-                {legend.map((item) => (
-                  <li key={item.type}>
-                    <span className={`legend-key key-${item.type}`}>
-                      {'Icon' in item && <item.Icon size={10} strokeWidth={2.8} />}
-                    </span>
-                    {item.label}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="board-tip" id="board-instructions">
-              <MousePointer2 size={15} />
-              <span>Drag across cells to edit walls. Drag either marker to move it.</span>
-            </div>
-          </section>
-
-          <aside className="control-panel" aria-label="Search controls and metrics">
-            <section className="card side-card" aria-labelledby="algorithm-title">
-              <h2 id="algorithm-title">Search algorithm</h2>
-              <div className="algorithm-options" role="radiogroup" aria-labelledby="algorithm-title">
-                {ALGORITHMS.map((id) => {
-                  const { short, name, Icon } = ALGORITHM_INFO[id]
-                  return (
-                    <label className="algorithm-option" key={id} title={name}>
-                      <input type="radio" name="algorithm" value={id}
-                        checked={id === algorithm} onChange={() => {
-                          setAlgorithm(id)
-                          playback.clear()
-                        }} />
-                      <span><Icon size={17} strokeWidth={2.2} /> {short}</span>
-                    </label>
-                  )
-                })}
-              </div>
-              <div className="algorithm-description" aria-live="polite">
-                <strong>{ALGORITHM_INFO[algorithm].name}</strong>
-                <p>{ALGORITHM_INFO[algorithm].description}</p>
-              </div>
-            </section>
-
-            <section className="card side-card" aria-labelledby="playback-title">
-              <h2 id="playback-title">Playback</h2>
-              <button className="button button-primary playback-primary" type="button"
-                onClick={() => playback.toggle(activeMap.current, algorithm)}>
-                <PlaybackIcon size={17} fill="currentColor" /> {playbackLabels[frame.phase]}
-              </button>
-              <div className="playback-secondary">
-                <button className="button button-outline" type="button" disabled={frame.phase === 'running'}
-                  onClick={() => playback.step(activeMap.current, algorithm)}>
-                  <SkipForward size={16} /> Step
-                </button>
-                <button className="button button-outline" type="button" onClick={playback.clear}>
-                  <Trash2 size={15} /> Clear trace
-                </button>
-              </div>
-              <div className="speed-control">
-                <label htmlFor="speed">Animation speed</label>
-                <output htmlFor="speed">{speed} cells/s</output>
-                <input id="speed" type="range" min={2} max={120} step={1} value={speed}
-                  style={{ '--progress': `${(speed - 2) / 118 * 100}%` } as CSSProperties}
-                  onChange={(event) => setSpeed(Number(event.target.value))} />
-              </div>
-            </section>
-
-            <section className="card side-card metrics" aria-labelledby="metrics-title">
-              <div className="metrics-header">
-                <h2 id="metrics-title">Live metrics</h2>
-                <span role="status" className={`status status-${frame.phase}`}>{phaseLabels[frame.phase]}</span>
-              </div>
-              <dl className="metrics-list">
-                <div><dt>Cells explored</dt><dd>{frame.visited.size}</dd></div>
-                <div><dt>Path length</dt><dd>{frame.distance === null ? '—' : `${frame.distance} steps`}</dd></div>
-                <div><dt>Compute time</dt><dd>{frame.phase === 'idle' ? '—' : formatTime(frame.elapsedMs)}</dd></div>
-              </dl>
-            </section>
-          </aside>
-        </div>
-      </main>
-
-      {dialog === 'help' && <HelpDialog onClose={closeDialog} />}
-      {dialog === 'size' && <SizeDialog map={map} onResize={(rows, cols) => {
-        if (rows !== map.rows || cols !== map.cols) updateMap(resizeGrid(map, rows, cols))
-      }} onClose={closeDialog} />}
-      {comparison && <CompareDialog {...comparison} onClose={() => setComparison(null)} />}
-    </>
-  )
+  return <LocaleContext.Provider value={learning.locale}>
+    <Platform.Provider value={{ ...state, navigate, message }}>
+      <Header section={section}/>
+      {storageError && <p className="storage-error" role="alert">{t('本地存储不可用或已满，当前更改只在此页面有效。|Local storage is unavailable or full. Changes are temporary.')}</p>}
+      <main className={section === 'lab' || page === 'challenge' ? 'wide' : undefined}>{content()}</main>
+      <footer><span>Algorithm Visualization Lab</span>{import.meta.env.PROD && <OfflineStatus/>}
+        <span>{t('学习数据保存在此浏览器|Learning data stays in this browser')}</span></footer>
+      {notice && <div className="toast" role="status">{notice}</div>}
+    </Platform.Provider>
+  </LocaleContext.Provider>
 }

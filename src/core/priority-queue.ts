@@ -3,6 +3,10 @@ export class PriorityQueue<T> {
 
   constructor(private readonly compare: (left: T, right: T) => number) {}
 
+  get size() {
+    return this.items.length
+  }
+
   push(item: T) {
     const items = this.items
     let index = items.length

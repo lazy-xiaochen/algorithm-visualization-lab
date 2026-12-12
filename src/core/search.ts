@@ -4,25 +4,37 @@ import { PriorityQueue } from './priority-queue'
 
 export const ALGORITHMS = ['bfs', 'dfs', 'dijkstra', 'astar'] as const
 export type Algorithm = typeof ALGORITHMS[number]
+export type Heuristic = 'manhattan' | 'euclidean' | 'zero'
 
-export interface SearchStep {
+export interface Candidate {
   cell: CellId
+  from: CellId
+  cost: number
+  heuristic: number
+  order: number
+}
+
+export interface SearchStep extends Candidate {
+  added: Candidate[]
+  pending: number
   path?: CellId[]
+  failed?: boolean
 }
 
 export interface SearchResult {
   found: boolean
   path: CellId[]
   distance: number | null
+  cost: number | null
   visited: CellId[]
   elapsedMs: number
+  peak: number
 }
 
-type SearchIterator = Generator<SearchStep, void, void>
-const UNSEEN = -2
 const ROOT = -1
+const UNSEEN = -2
 
-function neighbors(map: GridMap, cell: CellId): CellId[] {
+export function neighbors(map: GridMap, cell: CellId): CellId[] {
   const { rows, cols, walls } = map
   const row = rowOf(cell, cols)
   const col = colOf(cell, cols)
@@ -34,120 +46,119 @@ function neighbors(map: GridMap, cell: CellId): CellId[] {
   return result
 }
 
-function visit(cell: CellId, goal: CellId, parents: Int32Array): SearchStep {
-  if (cell !== goal) return { cell }
+export function estimate(map: GridMap, cell: CellId, mode: Heuristic) {
+  const dx = Math.abs(colOf(map.goal, map.cols) - colOf(cell, map.cols))
+  const dy = Math.abs(rowOf(map.goal, map.cols) - rowOf(cell, map.cols))
+  if (mode === 'zero') return 0
+  return mode === 'manhattan' ? dx + dy : Math.hypot(dx, dy)
+}
+
+function reconstruct(goal: CellId, parents: Int32Array) {
   const path = []
-  for (let at = goal; at !== ROOT; at = parents[at]) path.push(at)
-  return { cell, path: path.reverse() }
+  for (let cell = goal; cell !== ROOT; cell = parents[cell]) path.push(cell)
+  return path.reverse()
 }
 
-function* walkUnweighted(map: GridMap, parents: Int32Array, depthFirst: boolean): SearchIterator {
-  const frontier = [{ cell: map.start, from: ROOT }]
-  let head = 0
-  if (!depthFirst) parents[map.start] = ROOT
-
-  while (head < frontier.length) {
-    const { cell, from } = depthFirst ? frontier.pop()! : frontier[head++]
-    if (depthFirst) {
-      if (parents[cell] !== UNSEEN) continue
-      parents[cell] = from
-    }
-
-    yield visit(cell, map.goal, parents)
-    if (cell === map.goal) return
-
-    const nextCells = neighbors(map, cell)
-    if (depthFirst) nextCells.reverse()
-    for (const next of nextCells) {
-      if (parents[next] !== UNSEEN) continue
-      if (!depthFirst) parents[next] = cell
-      frontier.push({ cell: next, from: cell })
-    }
-  }
+export function priority(a: Candidate, b: Candidate) {
+  return (a.cost + a.heuristic) - (b.cost + b.heuristic)
+    || a.heuristic - b.heuristic || a.order - b.order
 }
 
-interface FrontierItem {
-  cell: CellId
-  cost: number
-  priority: number
-  heuristic: number
-  order: number
-}
-
-function* walkByCost(map: GridMap, parents: Int32Array, useHeuristic: boolean): SearchIterator {
-  const cost = new Float64Array(parents.length).fill(Infinity)
-  const frontier = new PriorityQueue<FrontierItem>(
-    (a, b) => a.priority - b.priority || a.heuristic - b.heuristic || a.order - b.order,
-  )
-  let order = 0
-
-  function enqueue(cell: CellId, distance: number) {
-    const heuristic = useHeuristic
-      ? Math.abs(rowOf(cell, map.cols) - rowOf(map.goal, map.cols))
-        + Math.abs(colOf(cell, map.cols) - colOf(map.goal, map.cols))
-      : 0
-    frontier.push({ cell, cost: distance, heuristic, priority: distance + heuristic, order: order++ })
-  }
-
-  cost[map.start] = 0
-  parents[map.start] = ROOT
-  enqueue(map.start, 0)
-
-  for (let item = frontier.pop(); item; item = frontier.pop()) {
-    const { cell, cost: distance } = item
-    if (distance !== cost[cell]) continue
-
-    yield visit(cell, map.goal, parents)
-    if (cell === map.goal) return
-
-    const nextDistance = distance + 1
-    for (const next of neighbors(map, cell)) {
-      if (nextDistance >= cost[next]) continue
-      cost[next] = nextDistance
-      parents[next] = cell
-      enqueue(next, nextDistance)
-    }
-  }
-}
-
-export function* searchSteps(map: GridMap, algorithm: Algorithm): SearchIterator {
+export function* searchSteps(map: GridMap, algorithm: Algorithm, mode: Heuristic = 'manhattan'):
+  Generator<SearchStep, void, void> {
   const { rows, cols, start, goal, walls } = map
   const size = rows * cols
   if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) || rows <= 0 || cols <= 0
-    || !Number.isSafeInteger(size)) {
-    throw new RangeError('Grid dimensions must be positive integers.')
-  }
+    || !Number.isSafeInteger(size)) throw new RangeError('Invalid grid dimensions')
   for (const cell of [start, goal]) {
     if (!Number.isInteger(cell) || cell < 0 || cell >= size || walls.has(cell)) {
-      throw new RangeError('Endpoints must be inside the grid and passable.')
+      throw new RangeError('Invalid endpoint')
     }
+  }
+  for (const weight of map.terrain?.values() ?? []) {
+    if (!Number.isFinite(weight) || weight < 1) throw new RangeError('Invalid terrain cost')
   }
 
   const parents = new Int32Array(size).fill(UNSEEN)
-  switch (algorithm) {
-    case 'bfs':
-    case 'dfs':
-      yield* walkUnweighted(map, parents, algorithm === 'dfs')
-      break
-    case 'dijkstra':
-    case 'astar':
-      yield* walkByCost(map, parents, algorithm === 'astar')
+  const distance = new Float64Array(size).fill(Infinity)
+  const heap = new PriorityQueue<Candidate>(priority)
+  const linear: Candidate[] = []
+  let head = 0
+  let order = 0
+  const byCost = algorithm === 'astar' || algorithm === 'dijkstra'
+  const pendingCount = () => byCost ? heap.size : linear.length - head
+
+  function enqueue(cell: number, from: number, cost: number) {
+    const heuristic = algorithm === 'astar' ? estimate(map, cell, mode) : 0
+    const item = { cell, from, cost, heuristic, order: order++ }
+    distance[cell] = cost
+    if (byCost) heap.push(item)
+    else linear.push(item)
+    return item
+  }
+
+  enqueue(start, ROOT, 0)
+  // A stack or heap may contain superseded entries. Only publish live expansions.
+  function take(): Candidate | undefined {
+    while (pendingCount()) {
+      const next = byCost ? heap.pop()! : algorithm === 'dfs' ? linear.pop()! : linear[head++]
+      if (parents[next.cell] !== UNSEEN) continue
+      if (byCost && next.cost !== distance[next.cell]) continue
+      return next
+    }
+  }
+  let current = take()
+  while (current) {
+    const { cell, from, cost } = current
+    parents[cell] = from
+    const added: Candidate[] = []
+    if (cell === goal) {
+      yield { ...current, pending: pendingCount(), added, path: reconstruct(cell, parents) }
+      return
+    }
+    const adjacent = neighbors(map, cell)
+    if (algorithm === 'dfs') adjacent.reverse()
+    for (const next of adjacent) {
+      if (parents[next] !== UNSEEN) continue
+      const nextCost = cost + (map.terrain?.get(next) ?? 1)
+      if (algorithm === 'bfs' && distance[next] !== Infinity) continue
+      if (byCost && nextCost >= distance[next]) continue
+      added.push(enqueue(next, cell, nextCost))
+    }
+    const pending = pendingCount()
+    const following = take()
+    yield { ...current, added, pending, failed: !following }
+    current = following
   }
 }
 
-export function runSearch(map: GridMap, algorithm: Algorithm): SearchResult {
+export function runSearch(map: GridMap, algorithm: Algorithm, mode: Heuristic = 'manhattan'): SearchResult {
   const startedAt = performance.now()
   const visited: CellId[] = []
   let path: CellId[] = []
-  for (const step of searchSteps(map, algorithm)) {
+  let cost = null
+  let peak = 1
+  for (const step of searchSteps(map, algorithm, mode)) {
     visited.push(step.cell)
-    if (step.path) path = step.path
+    peak = Math.max(peak, step.pending)
+    if (step.path) {
+      path = step.path
+      cost = step.cost
+    }
   }
   const elapsedMs = performance.now() - startedAt
   const found = path.length > 0
-  return { found, path, distance: found ? path.length - 1 : null, visited, elapsedMs }
+  return { found, path, cost, distance: found ? path.length - 1 : null, visited, elapsedMs, peak }
 }
 
-export function compareAlgorithms(map: GridMap) {
-  return ALGORITHMS.map((algorithm) => ({ algorithm, ...runSearch(map, algorithm) }))
+export function compareAlgorithms(map: GridMap, mode: Heuristic = 'manhattan', samples = 1) {
+  return ALGORITHMS.map(algorithm => {
+    const result = runSearch(map, algorithm, mode)
+    const times = [result.elapsedMs]
+    for (let i = 1; i < samples; i++) times.push(runSearch(map, algorithm, mode).elapsedMs)
+    times.sort((a, b) => a - b)
+    const middle = Math.floor(times.length / 2)
+    const elapsedMs = (times[middle] + times[times.length - 1 - middle]) / 2
+    return { algorithm, ...result, elapsedMs }
+  })
 }

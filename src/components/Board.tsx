@@ -3,8 +3,9 @@ import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Flag, Navigation } from 'lucide-react'
 import { brushLine, colOf, rowOf } from '../core/grid'
 import type { CellId, GridMap } from '../core/grid'
+import { useText } from '../locale'
 
-export type Brush = 'wall' | 'erase'
+export type Brush = 'wall' | 'erase' | number
 export type Endpoint = 'start' | 'goal'
 type CellState = 'empty' | 'wall' | 'start' | 'goal' | 'current' | 'visited' | 'path'
 
@@ -14,39 +15,47 @@ interface BoardProps {
   visited: ReadonlySet<CellId>
   path: ReadonlySet<CellId>
   current: CellId | null
+  frontier: ReadonlyMap<CellId, unknown>
+  onInspect: (cell: CellId | null) => void
   onPaint: (cells: CellId[], brush: Brush) => void
   onMove: (endpoint: Endpoint, cell: CellId) => void
 }
 
 const cellNames: Record<CellState, string> = {
-  empty: 'Empty',
-  wall: 'Wall',
-  start: 'Start',
-  goal: 'Goal',
-  current: 'Exploring',
-  visited: 'Visited',
-  path: 'Path',
+  empty: '空地|Empty',
+  wall: '障碍|Wall',
+  start: '起点|Start',
+  goal: '终点|Goal',
+  current: '当前|Exploring',
+  visited: '已访问|Visited',
+  path: '路径|Path',
 }
 
-const GridCell = memo(function GridCell({ cell, cols, state, active, exploring, prefix }: {
+const GridCell = memo(function GridCell({ cell, cols, state, active, exploring, prefix, weight, queued }: {
   cell: CellId
   cols: number
   state: CellState
   active: boolean
   exploring: boolean
   prefix: string
+  weight?: number
+  queued: boolean
 }) {
+  const t = useText()
   const Marker = state === 'start' ? Navigation : Flag
   return (
     <div
       id={prefix + cell}
       role="gridcell"
-      aria-label={`Row ${rowOf(cell, cols) + 1}, column ${colOf(cell, cols) + 1}, ${cellNames[state]}${exploring && state !== 'current' ? ', exploring' : ''}`}
+      aria-label={`${rowOf(cell, cols) + 1}, ${colOf(cell, cols) + 1} · ${t(cellNames[state])} ${weight ?? ''}`}
       className={`cell cell-${state}${active ? ' cell-active' : ''}`}
       data-cell={cell}
       data-state={state}
+      data-weight={weight}
+      data-queued={queued || undefined}
       data-exploring={exploring || undefined}
     >
+      {state !== 'start' && state !== 'goal' && weight && <span className="weight">{weight}</span>}
       {(state === 'start' || state === 'goal') && (
         <span className="cell-marker">
           <Marker aria-hidden="true" strokeWidth={2.8} />
@@ -56,7 +65,8 @@ const GridCell = memo(function GridCell({ cell, cols, state, active, exploring, 
   )
 })
 
-export function Board({ map, brush, visited, path, current, onPaint, onMove }: BoardProps) {
+export function Board({ map, brush, visited, path, current, onPaint, onMove, frontier, onInspect }: BoardProps) {
+  const t = useText()
   const prefix = useId()
   const [focused, setFocused] = useState<CellId | null>(null)
   const drag = useRef<{ id: number; last: CellId | null; mode: Brush | Endpoint } | null>(null)
@@ -78,11 +88,12 @@ export function Board({ map, brush, visited, path, current, onPaint, onMove }: B
     drag.current = { id: event.pointerId, mode, last: cell }
     setFocused(cell)
     event.currentTarget.setPointerCapture(event.pointerId)
-    if (mode === 'wall' || mode === 'erase') onPaint([cell], mode)
+    if (mode !== 'start' && mode !== 'goal') onPaint([cell], mode)
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     const stroke = drag.current
+    onInspect(locate(event))
     if (!stroke || stroke.id !== event.pointerId) return
     const cell = locate(event)
     if (cell === stroke.last) return
@@ -145,7 +156,7 @@ export function Board({ map, brush, visited, path, current, onPaint, onMove }: B
   return (
     <div
       role="grid"
-      aria-label="Pathfinding grid"
+      aria-label={t('寻路网格|Pathfinding grid')}
       aria-describedby="board-instructions"
       aria-rowcount={map.rows}
       aria-colcount={map.cols}
@@ -155,6 +166,7 @@ export function Board({ map, brush, visited, path, current, onPaint, onMove }: B
       style={{ '--columns': map.cols } as CSSProperties}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
+      onPointerLeave={() => onInspect(null)}
       onPointerUp={endPointer}
       onPointerCancel={endPointer}
       onLostPointerCapture={endPointer}
@@ -165,7 +177,8 @@ export function Board({ map, brush, visited, path, current, onPaint, onMove }: B
           {Array.from({ length: map.cols }, (_, col) => {
             const cell = row * map.cols + col
             return <GridCell key={cell} cell={cell} cols={map.cols} state={cellState(cell)}
-              active={cell === active} exploring={cell === current} prefix={prefix} />
+              active={cell === active} exploring={cell === current} prefix={prefix}
+              queued={frontier.has(cell)} weight={map.terrain?.get(cell)} />
           })}
         </div>
       ))}
