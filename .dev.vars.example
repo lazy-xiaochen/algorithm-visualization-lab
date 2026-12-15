@@ -1,0 +1,2 @@
+# Local only. Generate with npm run key:local. Never use this binding in production.
+LOCAL_KEY=

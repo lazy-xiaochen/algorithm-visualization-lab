@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { BookOpen, Trash2 } from 'lucide-react'
 import { courses, topics } from '../algorithms'
 import { parseExperiment } from '../core/experiment'
-import { usePlatform } from '../learning'
+import { usePlatform, exportLearning } from '../learning'
 import { useText } from '../locale'
 import { CourseList } from './Courses'
 import { Dialog } from './Dialog'
 
 export function Library({ section = 'recent' }: { section?: string }) {
-  const { learning, setLearning, setExperiment, navigate } = usePlatform()
+  const { learning, setLearning, setExperiment, navigate, owner, study } = usePlatform()
   const t = useText()
   const [remove, setRemove] = useState<number>()
   const notes = topics.filter(id => learning.notes[id]?.trim())
@@ -23,7 +23,8 @@ export function Library({ section = 'recent' }: { section?: string }) {
   const count = tabs.find(([id]) => id === section)?.[2] ?? 0
   return <>
     <div className="page-heading"><div><h1>{t('学习中心|My learning')}</h1>
-      <p>{t('记录保存在当前浏览器。清除网站数据会移除这些记录。|Records live in this browser. Clearing site data removes them.')}</p></div>
+      <p>{t(owner?'站长学习记录 · 保存状态见页顶|Owner records · Check sync status above':'记录保存在当前浏览器。清除网站数据会移除这些记录。|Records live in this browser. Clearing site data removes them.')}</p></div>
+      <button className="outline" onClick={()=>exportLearning(study)}>{t('导出学习数据|Export learning data')}</button>
       <span className="tag">{learning.complete.length} / {topics.length} {t('节已完成|lessons completed')}</span>
     </div>
     <nav className="filters">{tabs.map(([id,title,n]) => <a key={id} className={section === id ? 'selected' : ''} href={'#me/'+id}>{t(title)} · {n}</a>)}</nav>

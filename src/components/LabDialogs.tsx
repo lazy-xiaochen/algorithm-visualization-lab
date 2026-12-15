@@ -16,7 +16,7 @@ export function LabDialog({ mode, active, close, load }: {
   load: (next: Experiment) => void
 }) {
   const t = useText()
-  const { learning, setLearning, message } = usePlatform()
+  const { learning, setLearning, message, owner } = usePlatform()
   const { map } = active
   const [rows, setRows] = useState(String(map.rows))
   const [cols, setCols] = useState(String(map.cols))
@@ -45,13 +45,13 @@ export function LabDialog({ mode, active, close, load }: {
       if (!name.trim()) return
       const saved = { name:name.trim(), time:Date.now(), data:serialize(active) }
       setLearning({ ...learning, saved:[saved, ...learning.saved] })
-      message(t('已添加到学习中心的实验记录。|Added to saved experiments.'))
+      message(t(owner?'已加入待同步列表，请查看页顶状态。|Queued for sync. Check status above.':'已添加到学习中心的实验记录。|Added to saved experiments.'))
       close()
     }}>
       <label>{t('实验名称|Experiment name')}<input required autoFocus maxLength={60} value={name} onChange={e => setName(e.target.value)}
         placeholder={t('例如，山地绕行|For example, Mountain detour')} /></label>
-      <p>{t('将当前地图和搜索设置保存在此浏览器，可在学习中心重新载入。|Save this map and search settings in this browser. Reopen them in My learning.')}</p>
-      <button className="primary" disabled={!name.trim()}><Save/>{t('保存到本机|Save locally')}</button>
+      <p>{t(owner?'提交当前地图和搜索设置至站长学习中心。|Submit this map and settings to your account.':'将当前地图和搜索设置保存在此浏览器，可在学习中心重新载入。|Save this map and search settings in this browser. Reopen them in My learning.')}</p>
+      <button className="primary" disabled={!name.trim()}><Save/>{t(owner?'提交保存|Save':'保存到本机|Save locally')}</button>
     </form>}
     {mode === 'share' && <>
       <p>{t('链接和 JSON 文件仅包含地图与搜索设置。请用已部署站点生成供其他设备访问的链接。|Links and JSON contain only map and search settings. Use a deployed site to share across devices.')}</p>
@@ -74,7 +74,8 @@ export function LabDialog({ mode, active, close, load }: {
         try {
           if (file.size > 16384) throw Error('Too large')
           const content = await file.text()
-          if (request.current === id) load(parseExperiment(JSON.parse(content)))
+          const next=parseExperiment(JSON.parse(content))
+          if (request.current === id && (!owner || confirm(t('导入会替换并同步工作地图，继续吗？|Replace and sync the current map?')))) load(next)
         } catch {
           if (request.current === id) setError(t('实验文件无效，请检查文件格式、版本和地图数据。|Invalid experiment. Check format, version and map data.'))
         }

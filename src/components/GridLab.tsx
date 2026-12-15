@@ -59,7 +59,7 @@ export function GridLab({ topic, embedded = false, challenge }: {
   const t = useText()
   const [brush, setBrush] = useState<Brush>('wall')
   const [dialog, setDialog] = useState<Modal>()
-  const [left, setLeft] = useState(!embedded)
+  const [left, setLeft] = useState(()=>!embedded && !window.matchMedia('(max-width: 800px)').matches)
   const [right, setRight] = useState(true)
   const [full, setFull] = useState(false)
   const wrapper = useRef<HTMLDivElement>(null)
@@ -134,7 +134,7 @@ export function GridLab({ topic, embedded = false, challenge }: {
     {challenge !== undefined && challenges[challenge] && <ChallengeBar id={challenge} active={active}/>}
     <div className="lab-head row between wrap">
       <div className="row wrap">
-        <button className="icon" aria-pressed={left} title={t('地图工具|Map tools')} aria-label={t('地图工具|Map tools')} onClick={() => setLeft(!left)}><PanelLeft/></button>
+        <button className="icon map-toggle" aria-pressed={left} title={t('地图工具|Map tools')} aria-label={t('地图工具|Map tools')} onClick={() => setLeft(!left)}><PanelLeft/><span>{t('地图工具|Map tools')}</span></button>
         <h2>{shortNames[topic]}</h2>
         <span className={`tag ${line === 5 ? 'danger' : ''}`} role="status">{t(status)}</span>
         <small>{map.rows} × {map.cols}</small>

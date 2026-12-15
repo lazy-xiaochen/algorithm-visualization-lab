@@ -112,7 +112,7 @@ export function Catalog({ filter }: { filter?: string }) {
 
 export function Lesson({ topic }: { topic: Topic }) {
   const t = useText()
-  const { learning, setLearning, navigate } = usePlatform()
+  const { learning, setLearning, navigate, owner } = usePlatform()
   const course = courses[topic]
   const done = learning.complete.includes(topic)
   const next = topics[topics.indexOf(topic)+1]
@@ -145,7 +145,7 @@ export function Lesson({ topic }: { topic: Topic }) {
         <h2>{t('我的笔记|My notes')}</h2>
         <textarea maxLength={5000} aria-label={t('我的笔记|My notes')} placeholder={t('记下你的发现…|Write down an observation…')} value={learning.notes[topic] ?? ''}
           onChange={e => setLearning({...learning, notes:{ ...learning.notes, [topic]:e.target.value }})}/>
-        <small>{t('自动保存在当前浏览器。|Automatically saved in this browser.')}</small>
+        <small>{t(owner?'自动提交，保存状态见页顶。|Check sync status at the top.':'自动保存在当前浏览器。|Automatically saved in this browser.')}</small>
       </div>
     </div>
     <div className="lesson-footer row wrap">
@@ -154,5 +154,7 @@ export function Lesson({ topic }: { topic: Topic }) {
       </button>
       {next && <a href={'#course/'+next}>{t('下一课|Next')} · {t(courses[next].name)}</a>}
     </div>
+    <div className="section-head"><h2>{t('相关课程|Related lessons')}</h2></div>
+    <CourseList ids={inGroup(course.group).filter(id=>id!==topic).slice(0,3)}/>
   </>
 }

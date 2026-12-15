@@ -22,3 +22,15 @@ Thumbs.db
 *.tsbuildinfo
 /experiment*.json
 /algorithm-report*.json
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+wrangler.production.json
+*.sqlite*
+*.db
+/backup*.json
+/learning*.json
+/backup*.sql
+/test-results/
+/playwright-report/
+/dist-pages/
