@@ -114,6 +114,19 @@ export async function verifyBrowser(origin, key, dir) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     assert.ok(overflow <= 1, label + ' overflow ' + overflow)
   }
+  async function checkTitleFocus(page) {
+    const title = page.getByLabel('标题', { exact: true })
+    await title.click()
+    const clear = await title.evaluate((input) => {
+      const style = getComputedStyle(input)
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+      const rect = input.getBoundingClientRect()
+      const actions = document.querySelector('.editor-actions').getBoundingClientRect()
+      const tools = document.querySelector('.writing-tools').getBoundingClientRect()
+      return ring > 0 && rect.top - ring > actions.bottom && rect.bottom + ring < tools.top
+    })
+    assert.ok(clear, 'Title focus outline must be visible between both editor toolbars')
+  }
   try {
     const p = await open(1366)
     await p.goto(origin)
@@ -141,6 +154,7 @@ export async function verifyBrowser(origin, key, dir) {
       )
       .toBe('guest-only')
     await p.goto(origin + '/#admin/new/articles')
+    await checkTitleFocus(p)
     await p.getByLabel('标题', { exact: true }).fill('集成测试文章')
     const md =
       '## 证明\n\n$x^2$\n\n```python\nprint(1)\n```\n\n[bad](javascript:alert(1))\n\n<script>window.executed=true</script>\n\n|x|y|\n|-|-|\n|1|2|'
@@ -220,6 +234,7 @@ export async function verifyBrowser(origin, key, dir) {
     await q.goto(edit)
     await expect(q.getByLabel('Markdown 正文')).toHaveValue(md)
     await fits(q, 'mobile editor')
+    await checkTitleFocus(q)
     await q.getByLabel('Markdown 正文').fill('different device')
     await q.getByText('保存草稿', { exact: true }).click()
     await q.getByText(/草稿已保存/).waitFor()
