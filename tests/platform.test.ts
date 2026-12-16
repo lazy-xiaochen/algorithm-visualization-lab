@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applications, courses, isGridTopic, topics } from '../src/algorithms'
-import { excerpts, operations } from '../src/code'
+import { excerpts, languages, operations } from '../src/code'
 import { gradeChallenge } from '../src/core/challenges'
 import { exampleTrace, fixedTopics } from '../src/core/examples'
 import { fromFragment, initialExperiment, parseExperiment, serialize, shareFragment } from '../src/core/experiment'
@@ -104,8 +104,12 @@ it.each(topics)('%s has a lesson, a question, and mapped executable trace events
     for (const index of excerpts[id].keys()) expect(lines.has(index)).toBe(true)
   }
   for (const line of lines) {
-    if (line !== -1) expect(excerpts[id][line].every(text => !!text)).toBe(true)
+    if (line !== -1) {
+      expect(excerpts[id][line]).toHaveLength(languages.length)
+      expect(excerpts[id][line].every(text => !!text)).toBe(true)
+    }
   }
+  expect(languages).toEqual(['Python', 'C', 'C++', 'JavaScript'])
 })
 
 it('restores initial, intermediate and final states of linear structures', () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, BookOpen, Box, CheckCircle2, CircleHelp, Eraser, FileUp, Maximize2, Minimize2,
-  PanelLeft, PanelRight, RotateCcw, Save, Share2, Shuffle, SlidersHorizontal, Workflow } from 'lucide-react'
+  PanelLeft, PanelRight, RotateCcw, Save, Share2, Shuffle, SlidersHorizontal, Sparkles, Workflow } from 'lucide-react'
 import { courses, shortNames } from '../algorithms'
 import { colOf, emptyGrid, exampleGrid, generateMaze, paintCells, randomizeWalls, rowOf, weightedGrid } from '../core/grid'
 import type { GridMap } from '../core/grid'
@@ -17,6 +17,7 @@ import { LabDialog } from './LabDialogs'
 import type { Modal } from './LabDialogs'
 import { Player, Source } from './Player'
 import { challenges, gradeChallenge } from '../core/challenges'
+import { deckFromGridSearch } from '../studio/importers'
 
 const brushes: [Brush,string][] = [
   ['wall','障碍|Wall'], ['erase','橡皮|Erase'], [2,'草地|Grass'], [3,'沙地|Sand'], [5,'泥地|Mud'], [10,'山地|Rock'],
@@ -55,7 +56,7 @@ export function GridLab({ topic, embedded = false, challenge }: {
   embedded?: boolean
   challenge?: number
 }) {
-  const { experiment, setExperiment, navigate } = usePlatform()
+  const { learning, experiment, setExperiment, navigate, openDeck, message } = usePlatform()
   const t = useText()
   const [brush, setBrush] = useState<Brush>('wall')
   const [dialog, setDialog] = useState<Modal>()
@@ -140,6 +141,11 @@ export function GridLab({ topic, embedded = false, challenge }: {
         <small>{map.rows} × {map.cols}</small>
       </div>
       <div className="row wrap tools">
+        <button className="outline" onClick={() => {
+          const deck = deckFromGridSearch(map, topic, heuristic, learning.locale)
+          openDeck(deck)
+          message(t('已将当前地图搜索发送到动画工作室。|Sent grid search to Studio.'))
+        }}><Sparkles/>{t('导出动图|To Studio')}</button>
         <button className="outline" onClick={() => open('save')}><Save/>{t('保存|Save')}</button>
         <button className="outline" onClick={() => open('share')}><Share2/>{t('分享|Share')}</button>
         <a className="button primary" href={challenge === undefined ? '#compare' : '#compare/'+challenge}><BarChart3/>{t('同屏对比|Compare')}</a>

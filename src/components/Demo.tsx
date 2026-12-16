@@ -1,11 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Sparkles } from 'lucide-react'
 import { defaultInput, exampleTrace, fixedTopics, sampleValues } from '../core/examples'
 import type { DemoFrame, ExampleTopic } from '../core/examples'
 import { courses } from '../algorithms'
 import { operations } from '../code'
+import { usePlatform } from '../learning'
 import { usePlayback } from '../useSearchPlayback'
 import { useText } from '../locale'
+import { deckFromDemo } from '../studio/importers'
 import { Player, Source } from './Player'
 
 function Graph({ frame, topic }: { frame: DemoFrame; topic: ExampleTopic }) {
@@ -100,6 +102,7 @@ function DemoPlayer({ frames, topic }: { frames: DemoFrame[]; topic: ExampleTopi
 }
 
 export function Demo({ topic }: { topic: ExampleTopic }) {
+  const { learning, openDeck, message } = usePlatform()
   const t = useText()
   const initial = defaultInput[topic] ?? sampleValues
   const [input, setInput] = useState(initial)
@@ -111,21 +114,29 @@ export function Demo({ topic }: { topic: ExampleTopic }) {
   const hint = topic === 'fib' ? 'n (2–16)' : topic === 'queens' ? 'n (4–8)' : topic === 'knapsack' ? '容量 (1–12)|Capacity (1–12)'
     : topic === 'lcs' ? '两串英文字母，逗号分隔，各 1–9 位|Two comma-separated strings of 1–9 letters'
       : '2–12 个整数，范围 1–99|2–12 integers, each 1–99'
+  const exportToStudio = () => {
+    const deck = deckFromDemo(topic, learning.locale, config.input, config.target)
+    openDeck(deck)
+    message(t('已将当前算法演示发送到动画工作室。|Sent algorithm demo to Studio.'))
+  }
   return <div className="panel demo">
-    {!fixedTopics.includes(topic) && <form className="demo-input row wrap" onSubmit={event => {
-      event.preventDefault()
-      try {
-        exampleTrace(topic, input, +target)
-        setConfig({input, target: +target, version: config.version + 1})
-        setInvalid(false)
-      } catch { setInvalid(true) }
-    }}>
-      <label>{t(hint)}<input value={input} maxLength={60} onChange={e => setInput(e.target.value)}/></label>
-      {search && <label>{t('目标值|Target')}<input type="number" required min={1} max={99} value={target} onChange={e => setTarget(e.target.value)}/></label>}
-      <button className="outline"><RotateCcw />{t('载入数据|Load data')}</button>
-      {topic === 'binary' && <small>{t('载入时自动升序排列|Sorted on load')}</small>}
-      {invalid && <span role="alert">{t('请检查输入格式和范围。|Check the format and range.')}</span>}
-    </form>}
+    <div className="row between wrap" style={{ marginBottom: 8 }}>
+      {!fixedTopics.includes(topic) ? <form className="demo-input row wrap" onSubmit={event => {
+        event.preventDefault()
+        try {
+          exampleTrace(topic, input, +target)
+          setConfig({input, target: +target, version: config.version + 1})
+          setInvalid(false)
+        } catch { setInvalid(true) }
+      }}>
+        <label>{t(hint)}<input value={input} maxLength={60} onChange={e => setInput(e.target.value)}/></label>
+        {search && <label>{t('目标值|Target')}<input type="number" required min={1} max={99} value={target} onChange={e => setTarget(e.target.value)}/></label>}
+        <button className="outline"><RotateCcw />{t('载入数据|Load data')}</button>
+        {topic === 'binary' && <small>{t('载入时自动升序排列|Sorted on load')}</small>}
+        {invalid && <span role="alert">{t('请检查输入格式和范围。|Check the format and range.')}</span>}
+      </form> : <span/>}
+      <button type="button" className="outline" onClick={exportToStudio}><Sparkles/>{t('导出动图|To Studio')}</button>
+    </div>
     <DemoPlayer key={config.version} frames={frames} topic={topic}/>
   </div>
 }

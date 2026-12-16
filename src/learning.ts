@@ -7,11 +7,21 @@ import type { Language } from './code'
 import { initialExperiment, parseExperiment, serialize } from './core/experiment'
 import type { Experiment } from './core/experiment'
 import type { Locale } from './locale'
+import type { SandboxLanguage, SavedSnippet } from './sandbox/types'
+import { validateDeck } from './studio/model'
+import type { AnimationDeck } from './studio/types'
 
 interface Saved {
   name: string
   time: number
   data: ReturnType<typeof serialize>
+}
+
+export interface SavedDeck {
+  id: string
+  name: string
+  time: number
+  deck: AnimationDeck
 }
 
 export interface Learning {
@@ -25,6 +35,8 @@ export interface Learning {
   solved: string[]
   notes: Partial<Record<Topic, string>>
   saved: Saved[]
+  snippets: SavedSnippet[]
+  decks: SavedDeck[]
 }
 
 const key = 'algorithm-visualization-lab/v1/'
@@ -48,12 +60,34 @@ function loadLearning(): Learning {
       return typeof item.name === 'string' && Number.isSafeInteger(item.time)
     } catch { return false }
   }) : []
+  const snippets = Array.isArray(data.snippets)
+    ? data.snippets.filter((item: SavedSnippet) =>
+        item &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string' &&
+        typeof item.code === 'string' &&
+        typeof item.inputCode === 'string' &&
+        Number.isSafeInteger(item.time),
+      )
+    : []
+  const decks: SavedDeck[] = Array.isArray(data.decks)
+    ? data.decks.flatMap((item: SavedDeck) => {
+        try {
+          if (!item || typeof item.id !== 'string' || typeof item.name !== 'string' || !Number.isSafeInteger(item.time)) {
+            return []
+          }
+          return [{ id: item.id, name: item.name.slice(0, 80), time: item.time, deck: validateDeck(item.deck) }]
+        } catch {
+          return []
+        }
+      })
+    : []
   return {
     dark: data.dark === true, locale: data.locale === 'en' ? 'en' : 'zh',
     language: languages.includes(data.language) ? data.language : 'Python',
     recent: validTopics(data.recent), complete: validTopics(data.complete),
     favorites: validTopics(data.favorites), mistakes: strings(data.mistakes), solved: strings(data.solved),
-    notes, saved,
+    notes, saved, snippets, decks,
   }
 }
 
@@ -88,6 +122,8 @@ export interface PlatformState {
   setExperiment: Dispatch<SetStateAction<Experiment>>
   navigate: (route: string) => void
   message: (text: string) => void
+  openSnippet: (snippet: { code: string; inputCode: string; name?: string; language?: SandboxLanguage }) => void
+  openDeck: (deck: AnimationDeck) => void
 }
 
 export const Platform = createContext<PlatformState | null>(null)

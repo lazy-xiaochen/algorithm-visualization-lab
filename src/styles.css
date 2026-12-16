@@ -1,4 +1,6 @@
 @import './lab.css';
+@import './debugger.css';
+@import './studio/studio.css';
 
 :root {
   font-family: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -305,4 +307,334 @@ footer { border-top: 1px solid var(--line); padding: 20px 0 24px; display: flex;
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Deep-dive Lesson Tutorial Styles */
+.lesson-metaphor {
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  border-left: 4px solid var(--accent);
+  background: linear-gradient(135deg, var(--accent-soft), var(--panel));
+}
+
+.lesson-metaphor-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.lesson-metaphor-head svg {
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.lesson-metaphor-head small {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lesson-metaphor-head h2 {
+  margin: 2px 0 0;
+  font-size: 19px;
+}
+
+.lesson-metaphor p {
+  margin: 0;
+  line-height: 1.75;
+  font-size: 15px;
+}
+
+.lesson-invariant {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+}
+
+.lesson-invariant strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 13.5px;
+}
+
+.lesson-invariant p {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+
+.lesson-complexity-note {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.lesson-walkthrough,
+.lesson-code-panel,
+.lesson-pitfalls {
+  padding: 18px 20px;
+  margin-top: 16px;
+}
+
+.lesson-walkthrough h2,
+.lesson-code-panel h2,
+.lesson-pitfalls h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lesson-input-pill {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.lesson-steps {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 10px;
+}
+
+.lesson-steps li {
+  display: grid;
+  gap: 5px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.lesson-steps li p {
+  margin: 0;
+  line-height: 1.65;
+  font-size: 14.5px;
+}
+
+.lesson-step-badge {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.lesson-lang-tabs {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lesson-code-pre {
+  margin: 12px 0 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.pitfall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.pitfall-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.pitfall-wrong span,
+.pitfall-fix span {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.pitfall-wrong span {
+  color: #e11d48;
+}
+
+.pitfall-fix span {
+  color: #0d9488;
+}
+
+.pitfall-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* Upgraded 4-Option Quiz & Practice Center Styles */
+.quiz-head {
+  margin-bottom: 10px;
+}
+
+.quiz-head h2 {
+  margin: 0;
+}
+
+.quiz-pills {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.quiz-pill {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.quiz-pill.is-solved {
+  border-color: #10b981;
+  color: #059669;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.quiz-pill.is-mistake {
+  border-color: #f43f5e;
+  color: #e11d48;
+  background: rgba(244, 63, 94, 0.1);
+}
+
+.quiz-pill.is-active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.quiz-meta {
+  gap: 8px;
+  margin-bottom: 10px;
+  align-items: center;
+}
+
+.quiz-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.quiz-badge.diff-easy {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.quiz-badge.diff-medium {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.quiz-badge.diff-hard {
+  background: rgba(244, 63, 94, 0.14);
+  color: #e11d48;
+}
+
+.quiz-prompt {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.65;
+}
+
+.quiz-code-wrap {
+  position: relative;
+  margin: 10px 0 14px;
+}
+
+.quiz-code-lang {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.quiz-code {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.quiz-options {
+  display: grid;
+  gap: 8px;
+}
+
+.choice.is-right {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.choice.is-wrong {
+  border-color: #f43f5e;
+  background: rgba(244, 63, 94, 0.1);
+}
+
+.quiz-nav {
+  margin-top: 14px;
+}
+
+.quiz-kind-filters {
+  margin-bottom: 14px;
+  gap: 8px;
+}
+
+.topic-picker-progress {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dbg-status-banner {
+  padding: 8px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
 }

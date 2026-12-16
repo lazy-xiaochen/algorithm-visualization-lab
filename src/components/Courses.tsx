@@ -1,9 +1,26 @@
 import { useState } from 'react'
-import { Bookmark, BookOpen, Check, CheckCircle2, CircleDashed, FlaskConical, GraduationCap, Search } from 'lucide-react'
+import {
+  AlertTriangle,
+  Bookmark,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  CircleDashed,
+  Code2,
+  Copy,
+  FlaskConical,
+  GraduationCap,
+  Lightbulb,
+  Search,
+  ShieldCheck,
+} from 'lucide-react'
 import { applications, courses, groups, groupIds, isGridTopic, shortNames, topics } from '../algorithms'
 import type { Group, Topic } from '../algorithms'
+import { languages, type Language } from '../code'
+import { getDeepLesson } from '../content/lessons'
 import { useText } from '../locale'
 import { toggleItem, usePlatform } from '../learning'
+import { getTemplateForTopic } from '../sandbox/templates'
 import { HeroMap, palette, TopicArt } from './Art'
 import { Demo } from './Demo'
 import { GridLab } from './GridLab'
@@ -27,7 +44,8 @@ export function Home() {
           <h1>{t(course.name)}{isGridTopic(topic) && topic !== 'dijkstra' && topic !== 'astar' && <em>{shortNames[topic]}</em>}</h1>
           <p>{t(course.idea)}</p>
           <div className="row wrap">
-            <button className="hero-primary" onClick={() => navigate('course/'+topic)}><GraduationCap />{recent.includes(topic) ? t('继续学习|Continue') : t('开始学习|Start learning')}</button>
+            <button className="hero-primary" onClick={() => navigate('debugger')}><Code2 />{t('运行自己的代码|Code debugger')}</button>
+            <button className="hero-alt" onClick={() => navigate('course/'+topic)}><GraduationCap />{recent.includes(topic) ? t('继续学习|Continue') : t('开始学习|Start learning')}</button>
             <button className="hero-alt" onClick={() => navigate('lab/'+topic)}><FlaskConical />{t('进入实验室|Open lab')}</button>
           </div>
         </div>
@@ -112,33 +130,153 @@ export function Catalog({ filter }: { filter?: string }) {
 
 export function Lesson({ topic }: { topic: Topic }) {
   const t = useText()
-  const { learning, setLearning, navigate } = usePlatform()
+  const { learning, setLearning, navigate, message } = usePlatform()
+  const [copiedCode, setCopiedCode] = useState(false)
   const course = courses[topic]
+  const deep = getDeepLesson(topic)
   const done = learning.complete.includes(topic)
   const next = topics[topics.indexOf(topic)+1]
   const single = course.group === 'structure'
+  const activeLang: Language = languages.includes(learning.language) ? learning.language : 'Python'
+
+  async function copyReference(code: string) {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedCode(true)
+      message(t(`已复制 ${activeLang} 参考代码。|Copied ${activeLang} reference code.`))
+      setTimeout(() => setCopiedCode(false), 1800)
+    } catch {
+      message(t('复制失败，请手动选中复制。|Copy failed.'))
+    }
+  }
+
   return <>
     <div className="breadcrumb"><a href="#courses">{t('课程|Courses')}</a> / <a href={'#courses/'+course.group}>{t(groups[course.group])}</a></div>
     <div className="page-heading">
       <h1>{t(course.name)}</h1>
-      <div className="row"><Favorite topic={topic}/><button className="primary" onClick={() => navigate('lab/'+topic)}><FlaskConical />{t('打开实验室|Open lab')}</button></div>
+      <div className="row wrap">
+        <Favorite topic={topic}/>
+        <button className="outline" onClick={() => navigate('debugger/'+getTemplateForTopic(topic).id)}><Code2 />{t('在调试器运行代码|Run in debugger')}</button>
+        <button className="primary" onClick={() => navigate('lab/'+topic)}><FlaskConical />{t('打开实验室|Open lab')}</button>
+      </div>
     </div>
+
+    {deep && (
+      <section className="panel lesson-metaphor">
+        <div className="lesson-metaphor-head">
+          <Lightbulb />
+          <div>
+            <small>{t('生活比喻 · 10 秒建立直觉|Everyday Metaphor · Build Intuition Fast')}</small>
+            <h2>{t(deep.metaphor.title)}</h2>
+          </div>
+        </div>
+        <p>{t(deep.metaphor.story)}</p>
+      </section>
+    )}
+
     <div className="lesson-intro">
       <article className="panel prose">
-        <h2>{t('思考问题|Start with a question')}</h2><p>{t(course.question)}</p>
-        <h2>{t('核心原理|How it works')}</h2><p>{t(course.idea)}</p>
-        <h2>{t('应用场景|When to use it')}</h2><p>{t(applications[topic])}</p>
-        <h2>{t('容易忽略的细节|Watch out')}</h2><p>{t(course.pitfall)}</p>
+        {deep ? (
+          <>
+            <h2>{t('彻底搞懂原理|How it really works')}</h2>
+            {deep.intuition.map((para, idx) => <p key={idx}>{t(para)}</p>)}
+            <div className="lesson-invariant">
+              <strong><ShieldCheck /> {t('一句话记住核心不变量|Core Invariant')}</strong>
+              <p>{t(deep.invariant)}</p>
+            </div>
+            <h2>{t('典型应用场景|Where it shines')}</h2>
+            <p>{t(applications[topic])}</p>
+          </>
+        ) : (
+          <>
+            <h2>{t('思考问题|Start with a question')}</h2><p>{t(course.question)}</p>
+            <h2>{t('核心原理|How it works')}</h2><p>{t(course.idea)}</p>
+            <h2>{t('应用场景|When to use it')}</h2><p>{t(applications[topic])}</p>
+            <h2>{t('容易忽略的细节|Watch out')}</h2><p>{t(course.pitfall)}</p>
+          </>
+        )}
       </article>
       <aside className="panel prose">
-        <h2>{t('复杂度|Complexity')}</h2>
+        <h2>{t('复杂度与权衡|Complexity')}</h2>
         <div className="complexity"><span>{single ? t('单次操作|Per operation') : t('时间上界|Time bound')}<b>O({course.time})</b></span><span>{single ? t('存储|Storage') : t('辅助空间|Extra space')}<b>O({course.space})</b></span></div>
-        <small>{t('V 为顶点数，E 为边数，n、m 为输入规模，h 为树高，C 为容量。复杂度不含动画记录。|V vertices, E edges, n and m input sizes, h height, C capacity. Excludes animation storage.')}</small>
-        <h2>{t('动手试试|Try this')}</h2><p>{t(course.experiment)}</p>
+        <p className="lesson-complexity-note">{deep ? t(deep.complexityNote) : t('V 为顶点数，E 为边数，n、m 为输入规模，h 为树高，C 为容量。复杂度不含动画记录。|V vertices, E edges, n and m input sizes, h height, C capacity. Excludes animation storage.')}</p>
+        <h2>{t('动手实验任务|Try this in the lab')}</h2><p>{t(course.experiment)}</p>
       </aside>
     </div>
+
+    {deep && (
+      <section className="panel lesson-walkthrough">
+        <div className="row between wrap">
+          <h2>{t('手把手推演一个小例子|Step-by-Step Hand Trace')}</h2>
+          <code className="lesson-input-pill">{t(deep.walkthrough.input)}</code>
+        </div>
+        <ol className="lesson-steps">
+          {deep.walkthrough.steps.map((step, idx) => (
+            <li key={idx}>
+              <span className="lesson-step-badge">{idx + 1}. {t(step.label)}</span>
+              <p>{t(step.detail)}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+
     <div className="section-head"><h2>{t('交互演示|Interactive walkthrough')}</h2></div>
     {isGridTopic(topic) ? <GridLab topic={topic} embedded /> : <Demo topic={topic}/>}
+
+    {deep && (
+      <section className="panel lesson-code-panel">
+        <div className="row between wrap">
+          <h2>{t('完整标准参考实现（含 Python 与 C 语言）|Complete Reference Code (Python, C, C++, JS)')}</h2>
+          <div className="row wrap">
+            <div className="lesson-lang-tabs" role="tablist" aria-label={t('切换编程语言|Switch programming language')}>
+              {languages.map(lang => (
+                <button
+                  key={lang}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeLang === lang}
+                  className={activeLang === lang ? 'primary' : 'outline'}
+                  onClick={() => setLearning({ ...learning, language: lang })}
+                >
+                  {lang}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="outline"
+              onClick={() => void copyReference(deep.referenceCode[activeLang])}
+            >
+              <Copy />
+              {copiedCode ? t('已复制|Copied') : t('复制代码|Copy')}
+            </button>
+          </div>
+        </div>
+        <pre className="lesson-code-pre"><code>{deep.referenceCode[activeLang]}</code></pre>
+      </section>
+    )}
+
+    {deep && (
+      <section className="panel lesson-pitfalls">
+        <h2><AlertTriangle /> {t('初学者高频踩坑与避坑指南|Common Pitfalls & How to Avoid Them')}</h2>
+        <div className="pitfall-grid">
+          {deep.pitfalls.map((item, idx) => (
+            <div key={idx} className="pitfall-card">
+              <div className="pitfall-wrong">
+                <span>✕ {t('容易踩的坑|Misconception')}</span>
+                <p>{t(item.wrong)}</p>
+              </div>
+              <div className="pitfall-fix">
+                <span>✓ {t('正确写法|Best Practice')}</span>
+                <p>{t(item.fix)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+
     <div className="lesson-intro lower">
       <Quiz topic={topic}/>
       <div className="panel prose">
