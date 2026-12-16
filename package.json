@@ -4,50 +4,27 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.19.0"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "dev": "npm start",
-    "dev:ui": "vite",
+    "dev": "vite",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "build:pages": "vite build --mode pages --outDir dist-pages",
-    "preview": "vite preview",
-    "db:local": "wrangler d1 migrations apply DB --local",
-    "key:local": "node scripts/local-key.mjs",
-    "dev:worker": "wrangler dev --local --ip 127.0.0.1 --port 8787 --show-interactive-dev-session=false",
-    "start": "npm run key:local && npm run build && npm run db:local && npm run dev:worker",
-    "pretest:integration": "npm run build && npm run build:pages",
-    "test:integration": "node scripts/integration.mjs",
-    "check:worker": "wrangler deploy --dry-run --config wrangler.example.jsonc"
+    "preview": "vite preview"
   },
   "dependencies": {
-    "highlight.js": "^11.13.0",
-    "hono": "^5.0.3",
-    "katex": "^0.19.1",
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "react-markdown": "^10.1.0",
-    "rehype-highlight": "^7.0.2",
-    "rehype-katex": "^7.0.1",
-    "remark-gfm": "^4.0.1",
-    "remark-math": "^6.0.0",
-    "zod": "^4.6.7"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261214.1",
-    "@playwright/test": "^1.66.0",
-    "@types/node": "^26.6.12",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.1",
-    "prettier": "^3.10.3",
     "typescript": "~5.9.3",
     "vite": "^7.2.2",
-    "vitest": "^4.0.0",
-    "wrangler": "^4.173.1"
+    "vitest": "^4.0.0"
   }
 }
